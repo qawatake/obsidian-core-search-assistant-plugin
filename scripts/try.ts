@@ -106,7 +106,11 @@ try {
 	}
 	run("pnpm", ["build"], pluginSource);
 
-	app = await launchObsidian({ dir: session, pluginSource });
+	app = await launchObsidian({
+		dir: session,
+		pluginSource,
+		background: false,
+	});
 	const page = await app.firstWindow();
 	await settleVaultWindow(app, page);
 	// The keyboard would still talk to the terminal: Obsidian started from it is
