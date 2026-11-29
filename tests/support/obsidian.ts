@@ -16,10 +16,25 @@ type ObsidianGlobal = {
 	app?: { plugins?: { plugins?: Record<string, unknown> } };
 };
 
-const appPath = path.resolve("./.obsidian-unpacked/main.js");
+const unpackedDir = path.resolve("./.obsidian-unpacked");
+const appPath = path.join(unpackedDir, "main.js");
+// Copied next to Obsidian's main.js so that the app path (and package.json)
+// stays the same.
+const backgroundAppPath = path.join(unpackedDir, "background-main.cjs");
 const vaultTemplatePath = path.resolve("./e2e-vault");
 
 const tmpDirs = new WeakMap<ElectronApplication, string>();
+const backgroundApps = new WeakMap<ElectronApplication, boolean>();
+
+/** Make document.hasFocus() true in a window that never gets the OS focus. */
+async function emulateFocus(page: Page) {
+	try {
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+	} catch (e) {
+		console.log(`[e2e] focus emulation failed: ${e}`);
+	}
+}
 
 /**
  * Launch Obsidian on a copy of the test vault with a throw-away user data dir.
@@ -42,9 +57,13 @@ const tmpDirs = new WeakMap<ElectronApplication, string>();
  * `pluginSource`: install the plugin by copying main.js, manifest.json and
  * styles.css from this directory, instead of keeping the vault's symlinks to
  * this checkout's build output.
+ * `background` (default true): start Obsidian through background-main.cjs so
+ * that it never shows a window nor takes the focus from the user's app; the
+ * renderer's focus is emulated over CDP instead. Set it to false to use
+ * Obsidian by hand (`pnpm try`).
  */
 export async function launchObsidian(
-	options: { dir?: string; pluginSource?: string } = {},
+	options: { dir?: string; pluginSource?: string; background?: boolean } = {},
 ): Promise<ElectronApplication> {
 	const tmpDir =
 		options.dir ??
@@ -86,9 +105,21 @@ export async function launchObsidian(
 		}),
 	);
 
+	const background = options.background ?? true;
+	if (background) {
+		await fs.copyFile(
+			path.resolve("./tests/support/background-main.cjs"),
+			backgroundAppPath,
+		);
+	}
 	const app = await electron.launch({
-		args: [appPath, `--user-data-dir=${userDataDir}`],
+		args: [
+			background ? backgroundAppPath : appPath,
+			`--user-data-dir=${userDataDir}`,
+		],
+		env: { ...process.env, OBSIDIAN_UNPACKED_DIR: unpackedDir },
 	});
+	backgroundApps.set(app, background);
 	if (options.dir === undefined) tmpDirs.set(app, tmpDir);
 
 	// Handle JS dialogs (e.g. beforeunload on app close) explicitly.
@@ -97,9 +128,13 @@ export async function launchObsidian(
 	const handleDialogs = (page: Page) => {
 		page.on("dialog", (dialog: Dialog) => dialog.accept().catch(() => {}));
 	};
-	app.on("window", handleDialogs);
-	for (const page of app.windows()) {
+	const onWindow = (page: Page) => {
 		handleDialogs(page);
+		if (background) void emulateFocus(page);
+	};
+	app.on("window", onWindow);
+	for (const page of app.windows()) {
+		onWindow(page);
 	}
 	return app;
 }
@@ -181,7 +216,8 @@ export async function settleVaultWindow(
 				message: "Settings should be closed",
 			})
 			.toBe(true);
-		await page.bringToFront();
+		// bringToFront would activate the window at the OS level.
+		if (!backgroundApps.get(app)) await page.bringToFront();
 	}
 
 	const modal = page.locator(".modal-container");
