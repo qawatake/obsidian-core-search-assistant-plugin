@@ -148,7 +148,11 @@ export class OptionModal extends Modal {
 		containerEl.empty();
 
 		// too fast to remain search mode
-		setTimeout(() => this.modeScope.pop(), 100);
+		setTimeout(() => {
+			if (this.modeScope.depth > 1) {
+				this.modeScope.pop();
+			}
+		}, 100);
 	}
 
 	renderOptions() {
