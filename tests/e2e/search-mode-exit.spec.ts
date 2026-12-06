@@ -114,6 +114,25 @@ test('exiting because another leaf in the same sidebar became active keeps the s
 		// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
 		window.evaluate(() => (globalThis as any).app.workspace.leftSplit.collapsed);
 
+	// make sure activating the outline really changes the active leaf
+	await window.evaluate(() => {
+		// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+		const { workspace } = (globalThis as any).app;
+		workspace.setActiveLeaf(workspace.getLeavesOfType('search')[0], {
+			focus: true,
+		});
+	});
+	await expect
+		.poll(() =>
+			window.evaluate(() => {
+				// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+				const { workspace } = (globalThis as any).app;
+				return workspace.activeLeaf === workspace.getLeavesOfType('search')[0];
+			}),
+		)
+		.toBe(true);
+	await expect(window.locator(CARD_VIEW)).toBeVisible();
+
 	await activate('outline');
 	await expect(window.locator(CARD_VIEW)).toHaveCount(0);
 	expect(await leftCollapsed()).toBe(false);
