@@ -134,6 +134,7 @@ export class OptionModal extends Modal {
 	}
 
 	override onOpen() {
+		this.modeScope.modalOpened();
 		this.modeScope.push();
 
 		this.items.forEach((item) => {
@@ -149,6 +150,7 @@ export class OptionModal extends Modal {
 
 		// too fast to remain search mode
 		setTimeout(() => {
+			this.modeScope.modalClosed();
 			if (this.modeScope.depth > 1) {
 				this.modeScope.pop();
 			}

@@ -45,10 +45,22 @@ test('global hotkeys (Ctrl+O / Quick Switcher) work during and after card-view s
 	await window.keyboard.press('ControlOrMeta+o');
 	await expect(window.locator('.prompt')).toBeVisible();
 	await window.keyboard.press('Escape');
+	await expect(window.locator('.prompt')).toHaveCount(0);
 
-	// Clicking a card exits search mode and keeps global shortcuts working
+	// Closing the Quick Switcher does not end search mode
+	await expect(window.locator('.card-view-container')).toBeVisible();
+
+	// Clicking a card exits search mode for good
 	await window.getByRole('button', { name: 'hoge' }).click();
 	await expect(window.locator('.card-view-container')).toHaveCount(0);
+	await window.waitForTimeout(1500);
+	await expect(window.locator('.card-view-container')).toHaveCount(0);
+
+	// search-mode keys are no longer handled
+	await window.keyboard.press('ArrowDown');
+	await expect(
+		window.locator('.core-search-assistant_search-result-items-focus'),
+	).toHaveCount(0);
 
 	await window.keyboard.press('ControlOrMeta+o');
 	await expect(window.locator('.prompt')).toBeVisible();
