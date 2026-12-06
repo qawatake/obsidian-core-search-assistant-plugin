@@ -83,21 +83,26 @@ export class Controller extends obsidian.Component {
 		}
 		// enter search mode before awaiting so that focus + input in a row does not enter twice and leak a hotkey scope
 		this.modeScope.push();
-		this.setHotkeys();
-		this.addChildren();
-		if (this.plugin.settings?.autoToggleSidebar) {
-			this.collapseOppositeSidedock();
-		}
-		const shouldDetectSearchItems =
-			this.plugin.settings?.autoPreviewMode === "cardView" &&
-			this.plugin.settings.renderCardsManually === false;
-		if (shouldDetectSearchItems) {
-			this.searchInterface.startWatching(this.events);
-			// delay to render cards after expanding sidebar
-			await delay(DELAY_TO_RENDER_CARD_VIEW_ON_ENTRY_IN_MILLISECOND);
-			if (!this.modeScope.inSearchMode) return;
-			this.renewCardViewPage();
-			this.cardViewCheckDebouncer();
+		try {
+			this.setHotkeys();
+			this.addChildren();
+			if (this.plugin.settings?.autoToggleSidebar) {
+				this.collapseOppositeSidedock();
+			}
+			const shouldDetectSearchItems =
+				this.plugin.settings?.autoPreviewMode === "cardView" &&
+				this.plugin.settings.renderCardsManually === false;
+			if (shouldDetectSearchItems) {
+				this.searchInterface.startWatching(this.events);
+				// delay to render cards after expanding sidebar
+				await delay(DELAY_TO_RENDER_CARD_VIEW_ON_ENTRY_IN_MILLISECOND);
+				if (!this.modeScope.inSearchMode) return;
+				this.renewCardViewPage();
+				this.cardViewCheckDebouncer();
+			}
+		} catch (err) {
+			this.exit();
+			throw err;
 		}
 	}
 
@@ -418,6 +423,18 @@ export class Controller extends obsidian.Component {
 			this.events.on(EVENT_SORT_ORDER_CHANGED, this.onSortOrderChanged),
 		);
 
+		this.registerEvent(
+			this.app.workspace.on("active-leaf-change", (leaf) => {
+				if (
+					this.modeScope.inSearchMode &&
+					leaf &&
+					leaf !== this.searchInterface.searchLeaf
+				) {
+					this.exit();
+				}
+			}),
+		);
+
 		this.app.workspace.onLayoutReady(async () => {
 			const appContainerEl = await retry(
 				() => this.app.dom.appContainerEl,
@@ -471,7 +488,10 @@ export class Controller extends obsidian.Component {
 				if (this.plugin.searchInterface?.isShowMoreContextButton(targetEl)) {
 					return;
 				}
-				if (this.modeScope.depth === 1) {
+				if (
+					this.modeScope.inSearchMode &&
+					!document.querySelector(".modal-container")
+				) {
 					this.exit({ id: "mouse", event: evt });
 				}
 			});
@@ -513,7 +533,7 @@ export class Controller extends obsidian.Component {
 		const hotkeyMap = this.plugin.settings?.searchModeHotkeys;
 		if (!hotkeyMap) return;
 
-		const scope = new obsidian.Scope();
+		const scope = new obsidian.Scope(this.app.scope);
 		this.app.keymap.pushScope(scope);
 
 		hotkeyMap.selectNext.forEach((hotkey) => {
@@ -645,6 +665,10 @@ export class Controller extends obsidian.Component {
 		if (!focusEl) return;
 		const layout = parseCardLayout(settings.cardViewLayout);
 		this.app.workspace.onLayoutReady(() => {
+			if (!this.modeScope.inSearchMode) {
+				return;
+			}
+			this.cardViewComponent?.$destroy();
 			const containerEl = this.app.workspace.rootSplit.containerEl;
 			const cardViewComponent = new CardViewComponent({
 				target: containerEl,
@@ -652,6 +676,9 @@ export class Controller extends obsidian.Component {
 					layout: layout,
 					focusEl: focusEl,
 				},
+			});
+			cardViewComponent.$on("should-destroy", () => {
+				this.exit();
 			});
 			this.cardViewComponent = cardViewComponent;
 		});
@@ -665,6 +692,10 @@ export class Controller extends obsidian.Component {
 		const item = this.searchInterface.getResultItemAt(this.currentFocusId);
 		if (!item) return;
 		this.app.workspace.onLayoutReady(() => {
+			if (!this.modeScope.inSearchMode) {
+				return;
+			}
+			this.workspacePreviewComponent?.$destroy();
 			const containerEl = this.app.workspace.rootSplit.containerEl;
 			const workspacePreviewComponent = new WorkspacePreview({
 				target: containerEl,

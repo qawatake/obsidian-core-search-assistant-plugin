@@ -31,3 +31,25 @@ test('検索欄にフォーカスしてすぐ入力しても、Esc のあと他�
 	await window.keyboard.press('ControlOrMeta+p');
 	await expect(window.locator('.prompt')).toBeVisible();
 });
+
+test('global hotkeys (Ctrl+O / Quick Switcher) work during and after card-view search', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+
+	await window.getByLabel('Search', { exact: true }).click();
+	const searchInput = window.getByRole('searchbox', { name: 'Search...' });
+	await searchInput.fill('hoge');
+	await expect(window.getByRole('button', { name: 'hoge' })).toBeVisible();
+
+	// Global shortcut works even while search mode is active
+	await window.keyboard.press('ControlOrMeta+o');
+	await expect(window.locator('.prompt')).toBeVisible();
+	await window.keyboard.press('Escape');
+
+	// Clicking a card exits search mode and keeps global shortcuts working
+	await window.getByRole('button', { name: 'hoge' }).click();
+	await expect(window.locator('.card-view-container')).toHaveCount(0);
+
+	await window.keyboard.press('ControlOrMeta+o');
+	await expect(window.locator('.prompt')).toBeVisible();
+});
