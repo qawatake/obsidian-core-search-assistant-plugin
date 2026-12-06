@@ -430,7 +430,7 @@ export class Controller extends obsidian.Component {
 					leaf &&
 					leaf !== this.searchInterface.searchLeaf
 				) {
-					this.exit();
+					this.exit({ id: "leaf", leaf });
 				}
 			}),
 		);
@@ -488,10 +488,7 @@ export class Controller extends obsidian.Component {
 				if (this.plugin.searchInterface?.isShowMoreContextButton(targetEl)) {
 					return;
 				}
-				if (
-					this.modeScope.inSearchMode &&
-					!document.querySelector(".modal-container")
-				) {
+				if (this.modeScope.inSearchMode && !this.modeScope.modalOpen) {
 					this.exit({ id: "mouse", event: evt });
 				}
 			});
@@ -535,6 +532,10 @@ export class Controller extends obsidian.Component {
 
 		const scope = new obsidian.Scope(this.app.scope);
 		this.app.keymap.pushScope(scope);
+		// set before registering so that a throw below does not leave the scope on the keymap
+		this._detachHotkeys = () => {
+			this.app.keymap.popScope(scope);
+		};
 
 		hotkeyMap.selectNext.forEach((hotkey) => {
 			scope.register(hotkey.modifiers, hotkey.key, (evt: KeyboardEvent) => {
@@ -618,10 +619,6 @@ export class Controller extends obsidian.Component {
 				this.renewCardViewPage();
 			}
 		});
-
-		this._detachHotkeys = () => {
-			this.app.keymap.popScope(scope);
-		};
 	}
 
 	private detachHotkeys() {
@@ -739,6 +736,10 @@ export class Controller extends obsidian.Component {
 		if (reason === undefined) {
 			return true;
 		}
+		if (reason.id === "leaf") {
+			// e.g. another view in the same sidebar became active
+			return reason.leaf.getRoot() !== this.searchInterface.sideDock;
+		}
 		if (reason.id !== "mouse") {
 			return true;
 		}
@@ -768,6 +769,7 @@ type SearchModeExitReason =
 	| SearchModeExitByMouse
 	| SearchModeExitByKeyboard
 	| SearchModeExitOnOpeningFile
+	| SearchModeExitOnLeafChange
 	| SearchModeExitUnknownReason;
 
 interface SearchModeExitByMouse {
@@ -782,6 +784,11 @@ interface SearchModeExitByKeyboard {
 
 interface SearchModeExitOnOpeningFile {
 	id: "file";
+}
+
+interface SearchModeExitOnLeafChange {
+	id: "leaf";
+	leaf: obsidian.WorkspaceLeaf;
 }
 
 interface SearchModeExitUnknownReason {

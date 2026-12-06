@@ -40,6 +40,7 @@ export class PreviewModal extends Modal {
 	}
 
 	override async onOpen() {
+		this.modeScope.modalOpened();
 		this.modalEl.addClass("core-search-assistant_preview-modal");
 		this.modalEl.addEventListener("scrollend", () => {
 			this.scrollTarget = undefined;
@@ -158,6 +159,7 @@ export class PreviewModal extends Modal {
 
 		// too fast to remain search mode
 		setTimeout(() => {
+			this.modeScope.modalClosed();
 			if (this.modeScope.depth > 1) {
 				this.modeScope.pop();
 			}

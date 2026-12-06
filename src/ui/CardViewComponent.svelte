@@ -31,9 +31,6 @@ export function addCard(file: TFile) {
 			focusEl: focusEl,
 		},
 	});
-	card.$on("click", () => {
-		dispatcher("should-destroy");
-	});
 	cards.push(card);
 }
 
