@@ -16,8 +16,8 @@ importers:
         specifier: 2.6.10
         version: 2.6.10
       '@electron/asar':
-        specifier: 4.3.2
-        version: 4.3.2
+        specifier: 4.3.4
+        version: 4.3.4
       '@playwright/test':
         specifier: 1.64.1
         version: 1.64.1
@@ -127,8 +127,8 @@ packages:
     resolution: {integrity: sha512-8iajeLFbzNwM0m3AsQZSZgYREWglAImyGvvFSWU34FgMW8sHlzdwj9QKvv9dgN7jMP591EFUF/sLOC3Jl9YIjQ==}
     engines: {node: '>=22.12.0'}
 
-  '@electron/asar@4.3.2':
-    resolution: {integrity: sha512-2nwyO3OgmLgkYQe6TzB8FmyrBKGgmXzSO51ozoG2BpHOLPTPdQpBt/zD0MdPkhQr4UqVgw3u09y4uYxgZKhmtg==}
+  '@electron/asar@4.3.4':
+    resolution: {integrity: sha512-wMqBW59rlXFknVi29koZopvKlHBEOy2m48kHagjOGV+oQ8rxMjHmPvfdRVb0J+5j6eRHsoU0WotaBNCaepVLIA==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -682,7 +682,7 @@ snapshots:
 
   '@electron-internal/extract-zip@1.0.8': {}
 
-  '@electron/asar@4.3.2':
+  '@electron/asar@4.3.4':
     dependencies:
       glob: 14.0.6
       minimatch: 11.0.8
