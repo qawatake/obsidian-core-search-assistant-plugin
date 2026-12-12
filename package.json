@@ -28,7 +28,7 @@
 	"author": "",
 	"license": "MIT",
 	"dependencies": {
-		"svelte": "5.57.3"
+		"svelte": "5.60.2"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.10",
