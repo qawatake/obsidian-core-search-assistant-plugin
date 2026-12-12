@@ -34,7 +34,7 @@
 		"@biomejs/biome": "2.6.10",
 		"@electron/asar": "4.3.4",
 		"@playwright/test": "1.64.1",
-		"@tsconfig/svelte": "5.0.8",
+		"@tsconfig/svelte": "5.0.9",
 		"@types/node": "24.19.2",
 		"electron": "43.8.6",
 		"esbuild": "0.28.2",
