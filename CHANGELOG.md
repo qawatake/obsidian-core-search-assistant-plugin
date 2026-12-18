@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.9.15](https://github.com/qawatake/obsidian-core-search-assistant-plugin/compare/0.9.14...0.9.15) - 2026-12-18
+
+### Changes
+- deps: weekly dependency updates (2026-12-18) by @qawatake in https://github.com/qawatake/obsidian-core-search-assistant-plugin/pull/194
+
 ## [0.9.14](https://github.com/qawatake/obsidian-core-search-assistant-plugin/compare/0.9.13...0.9.14) - 2026-12-12
 
 ### Changes
