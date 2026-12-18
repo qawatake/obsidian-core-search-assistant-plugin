@@ -40,7 +40,7 @@
 		"esbuild": "0.28.2",
 		"esbuild-svelte": "0.9.5",
 		"obsidian": "1.16.0",
-		"sass": "1.108.2",
+		"sass": "1.109.0",
 		"typescript": "5.9.3"
 	},
 	"hardenDeps": {
