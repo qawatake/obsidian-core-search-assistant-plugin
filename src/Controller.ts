@@ -667,8 +667,10 @@ export class Controller extends obsidian.Component {
 		);
 	}
 
-	get modalOpen(): boolean {
-		return this.modeScope.modalOpen;
+	/** whether something that took the focus may give it back to the search box */
+	get canFocusSearchInput(): boolean {
+		// focusing the search box enters search mode, and a modal gives the focus back by itself when it is closed
+		return this.modeScope.inSearchMode && !this.modeScope.modalOpen;
 	}
 
 	private get onSearchResultsChanged(): () => void {

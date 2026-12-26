@@ -84,8 +84,7 @@ onMount(async () => {
 			.load("preview");
 	}
 
-	// an open modal gives the focus back by itself when it is closed
-	if (!$plugin.controller?.modalOpen) {
+	if ($plugin.controller?.canFocusSearchInput) {
 		focusEl?.focus();
 	}
 	// setFileIcon(file);

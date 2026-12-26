@@ -172,3 +172,34 @@ test('click outside exits search mode unless one of this plugin\'s modals is ope
 	await window.waitForTimeout(300);
 	await expect(window.locator(CARD_VIEW)).toBeVisible();
 });
+
+test('a card loaded after search mode ended does not enter it again', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+
+	// Make the content of a card take 800 ms to load.
+	await window.evaluate(async () => {
+		// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+		const { workspace } = (globalThis as any).app;
+		await workspace.getLeftLeaf(true).setViewState({ type: 'outline' });
+		const proto = Object.getPrototypeOf(workspace.getMostRecentLeaf());
+		const { openFile } = proto;
+		proto.openFile = async function (...args: unknown[]) {
+			await openFile.apply(this, args);
+			await new Promise((resolve) => setTimeout(resolve, 800));
+		};
+	});
+
+	await enterSearchMode(window);
+	await window.waitForTimeout(300); // the cards are rendered once more on entry
+	await window.evaluate(() => {
+		// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+		const { workspace } = (globalThis as any).app;
+		workspace.setActiveLeaf(workspace.getLeavesOfType('search')[0], { focus: true });
+		workspace.setActiveLeaf(workspace.getLeavesOfType('outline')[0], { focus: true });
+	});
+	await expect(window.locator(CARD_VIEW)).toHaveCount(0);
+
+	await window.waitForTimeout(1500);
+	await expect(window.locator(CARD_VIEW)).toHaveCount(0);
+});
