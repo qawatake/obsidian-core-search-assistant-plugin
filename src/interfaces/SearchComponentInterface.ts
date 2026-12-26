@@ -13,6 +13,7 @@ import {
 	type SearchView,
 	type SortOrderInSearch,
 	type SplitDirection,
+	type TFile,
 	type WorkspaceLeaf,
 	WorkspaceSidedock,
 } from "obsidian";
@@ -124,12 +125,7 @@ export class SearchComponentInterface extends Component {
 		});
 	}
 
-	async open(pos: number, direction?: SplitDirection) {
-		const item = this.getResultItemAt(pos);
-		if (!item) {
-			return;
-		}
-		const { file } = item;
+	async open(file: TFile, direction?: SplitDirection) {
 		const leaf =
 			direction === undefined
 				? this.app.workspace.getMostRecentLeaf()
