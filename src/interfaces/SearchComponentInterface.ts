@@ -13,6 +13,7 @@ import {
 	type SearchView,
 	type SortOrderInSearch,
 	type SplitDirection,
+	type TFile,
 	type WorkspaceLeaf,
 	WorkspaceSidedock,
 } from "obsidian";
@@ -100,7 +101,13 @@ export class SearchComponentInterface extends Component {
 
 	focusOn(pos: number) {
 		this.highlight(pos);
-		this.getResultItemAt(pos)?.containerEl.scrollIntoView(
+		const item = this.getResultItemAt(pos);
+		if (!item) return;
+		if (!item.containerEl.isConnected) {
+			// Obsidian detaches the items far from the visible ones: let it attach the item first
+			this.searchView?.dom.infinityScroll?.scrollIntoView?.(item);
+		}
+		item.containerEl.scrollIntoView(
 			this.plugin.settings?.keepSelectedItemsCentered
 				? { block: "center" }
 				: { block: "nearest" },
@@ -124,12 +131,7 @@ export class SearchComponentInterface extends Component {
 		});
 	}
 
-	async open(pos: number, direction?: SplitDirection) {
-		const item = this.getResultItemAt(pos);
-		if (!item) {
-			return;
-		}
-		const { file } = item;
+	async open(file: TFile, direction?: SplitDirection) {
 		const leaf =
 			direction === undefined
 				? this.app.workspace.getMostRecentLeaf()

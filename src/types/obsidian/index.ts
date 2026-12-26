@@ -70,6 +70,7 @@ declare module "obsidian" {
 		relevance?: unknown; // exists only if Obsidian can sort by relevance
 		vChildren: SearchResultItemGroup;
 		childrenEl: HTMLElement;
+		infinityScroll?: { scrollIntoView?(item: SearchResultItem): void };
 	}
 
 	interface SearchResultItemGroup {

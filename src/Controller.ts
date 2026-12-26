@@ -11,7 +11,13 @@ import { PreviewModal } from "components/PreviewModal";
 import type { SearchComponentInterface } from "interfaces/SearchComponentInterface";
 import type CoreSearchAssistantPlugin from "main";
 import * as obsidian from "obsidian";
-import { type Debouncer, debounce, Notice, type TFile } from "obsidian";
+import {
+	type Debouncer,
+	debounce,
+	Notice,
+	type SearchResultItem,
+	type TFile,
+} from "obsidian";
 import CardViewComponent from "ui/CardViewComponent.svelte";
 import Outline from "ui/Outline.svelte";
 import WorkspacePreview from "ui/WorkspacePreview.svelte";
@@ -40,7 +46,7 @@ export class Controller extends obsidian.Component {
 
 	// state variables
 	private currentFocusId: number | undefined;
-	private focusedFile: TFile | undefined; // to notice that currentFocusId points to another file
+	private focusedFile: TFile | undefined; // the selected file, which currentFocusId may no longer point to
 	private countSearchItemDetected: number;
 
 	// closures
@@ -153,10 +159,11 @@ export class Controller extends obsidian.Component {
 	}
 
 	open(direction?: obsidian.SplitDirection) {
-		if (this.currentFocusId === undefined) {
+		const { focusedItem } = this;
+		if (!focusedItem) {
 			return;
 		}
-		this.searchInterface.open(this.currentFocusId, direction);
+		this.searchInterface.open(focusedItem.file, direction);
 	}
 
 	async renewCardViewPage() {
@@ -237,6 +244,11 @@ export class Controller extends obsidian.Component {
 	}
 
 	private navigateForward() {
+		if (this.focusedFileGone) {
+			this.focusNear(this.currentFocusId ?? 0);
+			return;
+		}
+		this.followFocusedFile();
 		let updated = true;
 		const numResults = this.searchInterface.count() ?? 0;
 
@@ -268,6 +280,11 @@ export class Controller extends obsidian.Component {
 	}
 
 	private navigateBack() {
+		if (this.focusedFileGone) {
+			this.focusNear((this.currentFocusId ?? 0) - 1);
+			return;
+		}
+		this.followFocusedFile();
 		if (this.currentFocusId === undefined) {
 			return;
 		}
@@ -294,7 +311,21 @@ export class Controller extends obsidian.Component {
 		this.focus();
 	}
 
+	/** Select the item at the position, or the closest one if there is none. */
+	private focusNear(pos: number) {
+		const last = this.searchInterface.count() - 1;
+		if (last < 0) return; // decide when there are results again
+		this.currentFocusId = Math.max(0, Math.min(pos, last));
+		if (this.cardsShown) {
+			this.renewCardViewPage();
+		} else if (this.plugin.settings?.autoPreviewMode === "singleView") {
+			this.renewWorkspacePreviewComponent();
+		}
+		this.focus();
+	}
+
 	private moveToNextPage() {
+		this.followFocusedFile();
 		const pageId = this.pageId;
 		if (pageId === undefined) return;
 		const pageCount = this.pageCount;
@@ -309,6 +340,7 @@ export class Controller extends obsidian.Component {
 	}
 
 	private moveToPreviousPage() {
+		this.followFocusedFile();
 		const pageId = this.pageId;
 		if (pageId === undefined) return;
 		const pageCount = this.pageCount;
@@ -327,15 +359,11 @@ export class Controller extends obsidian.Component {
 	}
 
 	private openPreviewModal() {
-		const { currentFocusId } = this;
-		if (currentFocusId === undefined) {
+		const { focusedItem } = this;
+		if (!focusedItem) {
 			return;
 		}
-		const item = this.searchInterface.getResultItemAt(currentFocusId);
-		if (!item) {
-			return;
-		}
-		new PreviewModal(this.app, this.plugin, this.modeScope, item).open();
+		new PreviewModal(this.app, this.plugin, this.modeScope, focusedItem).open();
 	}
 
 	private shouldTransitNextPageInCardView(): boolean {
@@ -603,9 +631,9 @@ export class Controller extends obsidian.Component {
 		});
 		hotkeyMap.copyLink.forEach((hotkey) => {
 			scope.register(hotkey.modifiers, hotkey.key, () => {
-				const item = this.searchInterface.getResultItemAt(
-					this.currentFocusId ?? 0,
-				);
+				const item = this.focusedFile
+					? this.focusedItem
+					: this.searchInterface.getResultItemAt(0);
 				if (!item) return;
 				const { file } = item;
 				const internalLink = generateInternalLinkFrom(this.app, file);
@@ -665,11 +693,70 @@ export class Controller extends obsidian.Component {
 		};
 	}
 
-	/** whether an item is selected and its file is still at the same position in the results */
-	private get selectionValid(): boolean {
-		if (this.currentFocusId === undefined || !this.focusedFile) return false;
-		const item = this.searchInterface.getResultItemAt(this.currentFocusId);
-		return item?.file === this.focusedFile;
+	/** the result of the selected file, wherever it is now; undefined if it has left the results */
+	private get focusedItem(): SearchResultItem | undefined {
+		if (!this.focusedFile) {
+			// selected before there was any result
+			return this.currentFocusId === undefined
+				? undefined
+				: this.searchInterface.getResultItemAt(this.currentFocusId);
+		}
+		return this.searchInterface.resultItems.find(
+			// not the same object if the file has been deleted and created again
+			(item) => item.file.path === this.focusedFile?.path,
+		);
+	}
+
+	private get focusedFileGone(): boolean {
+		return this.focusedFile !== undefined && this.focusedItem === undefined;
+	}
+
+	/**
+	 * Make currentFocusId, the cards and the highlight agree with the selected file after the results have changed.
+	 * Does not scroll the results. Does nothing if the file has left the results.
+	 */
+	private followFocusedFile() {
+		const { focusedItem } = this;
+		if (!focusedItem) return;
+		this.focusedFile = focusedItem.file;
+		const pos = this.searchInterface.resultItems.indexOf(focusedItem);
+		const moved = pos !== this.currentFocusId;
+		this.currentFocusId = pos;
+		if (
+			(moved && this.cardsShown) ||
+			(this.shouldDetectSearchItems && !this.cardsCorrect)
+		) {
+			this.renewCardViewPage();
+		}
+		// even if not moved, because Obsidian makes a new element when it searches the file again
+		this.searchInterface.highlight(pos);
+	}
+
+	private dropSelection() {
+		const { cardsShown } = this;
+		this.reset();
+		if (cardsShown) this.renewCardViewPage();
+		// otherwise the next item detected would detach the cards just rendered
+		this.countSearchItemDetected = Math.min(
+			this.searchInterface.count(),
+			this.cardsPerPage() ?? 0,
+		);
+	}
+
+	/** false if cards are rendered manually and have not been yet */
+	private get cardsShown(): boolean {
+		return (
+			this.shouldDetectSearchItems ||
+			(this.cardViewComponent?.["hasCards"]() ?? false)
+		);
+	}
+
+	private get cardsCorrect(): boolean {
+		return (
+			this.cardViewComponent?.["checkCardsRenderedCorrectly"](
+				this.filesToBeRendered(),
+			) ?? true
+		);
 	}
 
 	private get shouldDetectSearchItems(): boolean {
@@ -791,26 +878,11 @@ export class Controller extends obsidian.Component {
 
 	private get onCheckCardView(): () => void {
 		return () => {
-			const { cardViewComponent } = this;
-			if (!cardViewComponent) return;
-			const ok = cardViewComponent["checkCardsRenderedCorrectly"](
-				this.filesToBeRendered(),
-			);
-			const { selectionValid } = this;
-			if (ok && (selectionValid || this.currentFocusId === undefined)) return;
-			if (!selectionValid || this.currentFocusId === undefined) {
-				this.reset();
-				this.renewCardViewPage();
-				// otherwise the next item detected would detach the cards just rendered
-				this.countSearchItemDetected = Math.min(
-					this.searchInterface.count(),
-					this.cardsPerPage() ?? 0,
-				);
-			} else {
-				// keep the selection, and the scroll position of the results
-				this.renewCardViewPage();
-				this.searchInterface.highlight(this.currentFocusId);
-			}
+			if (!this.cardViewComponent) return;
+			this.followFocusedFile();
+			if (this.focusedItem) return;
+			if (this.currentFocusId === undefined && this.cardsCorrect) return;
+			this.dropSelection();
 		};
 	}
 }
