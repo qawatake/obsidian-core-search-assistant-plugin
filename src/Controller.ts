@@ -244,6 +244,10 @@ export class Controller extends obsidian.Component {
 	}
 
 	private navigateForward() {
+		if (this.focusedFileGone) {
+			this.focusNear(this.currentFocusId ?? 0);
+			return;
+		}
 		this.followFocusedFile();
 		let updated = true;
 		const numResults = this.searchInterface.count() ?? 0;
@@ -276,6 +280,10 @@ export class Controller extends obsidian.Component {
 	}
 
 	private navigateBack() {
+		if (this.focusedFileGone) {
+			this.focusNear((this.currentFocusId ?? 0) - 1);
+			return;
+		}
 		this.followFocusedFile();
 		if (this.currentFocusId === undefined) {
 			return;
@@ -300,6 +308,19 @@ export class Controller extends obsidian.Component {
 			this.renewWorkspacePreviewComponent();
 		}
 
+		this.focus();
+	}
+
+	/** Select the item at the position, or the closest one if there is none. */
+	private focusNear(pos: number) {
+		const last = this.searchInterface.count() - 1;
+		if (last < 0) return; // decide when there are results again
+		this.currentFocusId = Math.max(0, Math.min(pos, last));
+		if (this.cardsShown) {
+			this.renewCardViewPage();
+		} else if (this.plugin.settings?.autoPreviewMode === "singleView") {
+			this.renewWorkspacePreviewComponent();
+		}
 		this.focus();
 	}
 
@@ -686,16 +707,17 @@ export class Controller extends obsidian.Component {
 		);
 	}
 
+	private get focusedFileGone(): boolean {
+		return this.focusedFile !== undefined && this.focusedItem === undefined;
+	}
+
 	/**
 	 * Make currentFocusId, the cards and the highlight agree with the selected file after the results have changed.
-	 * Does not scroll the results. Drops the selection if the file has left the results.
+	 * Does not scroll the results. Does nothing if the file has left the results.
 	 */
 	private followFocusedFile() {
 		const { focusedItem } = this;
-		if (!focusedItem) {
-			if (this.focusedFile) this.dropSelection();
-			return;
-		}
+		if (!focusedItem) return;
 		this.focusedFile = focusedItem.file;
 		const pos = this.searchInterface.resultItems.indexOf(focusedItem);
 		const moved = pos !== this.currentFocusId;
