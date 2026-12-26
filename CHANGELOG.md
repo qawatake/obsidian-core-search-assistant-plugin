@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.9.17](https://github.com/qawatake/obsidian-core-search-assistant-plugin/compare/0.9.16...0.9.17) - 2026-12-26
+
+### Changes
+- deps: bump electron from 43.10.1 to 45.3.4 (matches Obsidian 1.16.2) by @qawatake in https://github.com/qawatake/obsidian-core-search-assistant-plugin/pull/203
+
 ## [0.9.16](https://github.com/qawatake/obsidian-core-search-assistant-plugin/compare/0.9.15...0.9.16) - 2026-12-26
 
 ### Changes
