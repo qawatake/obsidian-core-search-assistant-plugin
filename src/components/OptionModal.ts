@@ -56,6 +56,18 @@ export class OptionModal extends Modal {
 				},
 			},
 			{
+				id: "byRelevance",
+				key: "r",
+				onChoose: () => {
+					const changed =
+						this.plugin.searchInterface?.setSortOrder("byRelevance");
+					if (changed) {
+						this.plugin.searchInterface?.renewSortOrderInfo();
+						this.plugin.controller?.reset();
+					}
+				},
+			},
+			{
 				id: "alphabetical",
 				key: "g",
 				onChoose: () => {
@@ -131,6 +143,9 @@ export class OptionModal extends Modal {
 				},
 			},
 		];
+		if (!this.plugin.searchInterface?.canSortByRelevance) {
+			this.items = this.items.filter((item) => item.id !== "byRelevance");
+		}
 	}
 
 	override onOpen() {

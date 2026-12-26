@@ -15,7 +15,7 @@ import {
 	type WorkspaceLeaf,
 	WorkspaceSidedock,
 } from "obsidian";
-import { isSearchView } from "types/Guards";
+import { isKnownSortOrder, isSearchView } from "types/Guards";
 import { searchOptions } from "types/Option";
 import { LinkedList } from "utils/LinkedList";
 
@@ -25,6 +25,7 @@ export class SearchComponentInterface extends Component {
 	private readonly events: CoreSearchAssistantEvents;
 	private sortOrderContainerEl: HTMLElement | undefined;
 	private sortOrderContentEl: HTMLElement | undefined;
+	private displayedSortOrder: string | undefined;
 
 	// watch search results to be rendered
 	private observer: MutationObserver;
@@ -91,6 +92,11 @@ export class SearchComponentInterface extends Component {
 		return sortOrder !== originalOrder;
 	}
 
+	get canSortByRelevance(): boolean {
+		const dom = this.searchView?.dom;
+		return dom !== undefined && "relevance" in dom;
+	}
+
 	focusOn(pos: number) {
 		this.unfocus();
 
@@ -146,12 +152,14 @@ export class SearchComponentInterface extends Component {
 		if (!this.sortOrderContentEl) {
 			return;
 		}
-		const originalContent = this.sortOrderContentEl.textContent;
-		this.sortOrderContentEl.textContent = searchOptions[sortOrder].description;
-		if (
-			events !== undefined &&
-			originalContent !== this.sortOrderContentEl.textContent
-		) {
+		const originalSortOrder = this.displayedSortOrder;
+		this.displayedSortOrder = sortOrder;
+		const known = isKnownSortOrder(sortOrder);
+		this.sortOrderContentEl.textContent = known
+			? searchOptions[sortOrder].description
+			: "";
+		this.sortOrderContainerEl?.toggle(known);
+		if (events !== undefined && originalSortOrder !== sortOrder) {
 			events.trigger(EVENT_SORT_ORDER_CHANGED);
 		}
 	}

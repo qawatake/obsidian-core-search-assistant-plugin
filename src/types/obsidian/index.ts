@@ -66,7 +66,8 @@ declare module "obsidian" {
 	interface SearchDom {
 		extraContext: boolean;
 		collapseAll: boolean;
-		sortOrder: SortOrderInSearch;
+		sortOrder: string; // not always SortOrderInSearch: newer Obsidian may add others
+		relevance?: unknown; // exists only if Obsidian can sort by relevance
 		vChildren: SearchResultItemGroup;
 		childrenEl: HTMLElement;
 	}

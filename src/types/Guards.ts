@@ -12,6 +12,7 @@ export type UnknownObject<T extends object> = {
 };
 
 export const SORT_ORDER_IN_SEARCH = [
+	"byRelevance", // not in older Obsidian; the default as of 1.16.2
 	"alphabeticalReverse",
 	"alphabetical",
 	"byModifiedTime",
@@ -19,6 +20,13 @@ export const SORT_ORDER_IN_SEARCH = [
 	"byCreatedTime",
 	"byCreatedTimeReverse",
 ] as const;
+
+// Obsidian may add sort orders that this plugin does not know yet.
+export function isKnownSortOrder(
+	sortOrder: string,
+): sortOrder is SortOrderInSearch {
+	return SORT_ORDER_IN_SEARCH.includes(sortOrder as SortOrderInSearch);
+}
 
 export function isSearchView(view: unknown): view is SearchView {
 	if (typeof view !== "object") {
@@ -96,9 +104,6 @@ function isSearchDom(obj: unknown): obj is SearchDom {
 		return false;
 	}
 	if (typeof sortOrder !== "string") {
-		return false;
-	}
-	if (!SORT_ORDER_IN_SEARCH.includes(sortOrder as SortOrderInSearch)) {
 		return false;
 	}
 	if (!isSearchResultItemGroup(vChildren)) {
