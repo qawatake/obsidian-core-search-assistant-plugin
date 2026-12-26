@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.16](https://github.com/qawatake/obsidian-core-search-assistant-plugin/compare/0.9.15...0.9.16) - 2026-12-26
+
+### Changes
+- docs: fix the stale comment on how electron majors are held back by @qawatake in https://github.com/qawatake/obsidian-core-search-assistant-plugin/pull/201
+- fix: show "Press hotkey..." while waiting for a new hotkey by @qawatake in https://github.com/qawatake/obsidian-core-search-assistant-plugin/pull/202
+
 ## [0.9.15](https://github.com/qawatake/obsidian-core-search-assistant-plugin/compare/0.9.14...0.9.15) - 2026-12-26
 
 ### Changes
