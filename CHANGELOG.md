@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.15](https://github.com/qawatake/obsidian-core-search-assistant-plugin/compare/0.9.14...0.9.15) - 2026-12-26
+
+### Changes
+- deps: weekly dependency updates (2026-12-18) by @qawatake in https://github.com/qawatake/obsidian-core-search-assistant-plugin/pull/194
+- fix: show cards again on Obsidian 1.16.2 (sort by relevance) by @qawatake in https://github.com/qawatake/obsidian-core-search-assistant-plugin/pull/198
+- ci: harden the release job (no mise cache, no persisted token) by @qawatake in https://github.com/qawatake/obsidian-core-search-assistant-plugin/pull/197
+- fix: open the selected result even if the results move by @qawatake in https://github.com/qawatake/obsidian-core-search-assistant-plugin/pull/200
+- deps: weekly dependency updates (2026-12-26) by @qawatake in https://github.com/qawatake/obsidian-core-search-assistant-plugin/pull/199
+
 ## [0.9.14](https://github.com/qawatake/obsidian-core-search-assistant-plugin/compare/0.9.13...0.9.14) - 2026-12-12
 
 ### Changes
