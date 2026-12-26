@@ -40,6 +40,7 @@ export class Controller extends obsidian.Component {
 
 	// state variables
 	private currentFocusId: number | undefined;
+	private focusedFile: TFile | undefined; // to notice that currentFocusId points to another file
 	private countSearchItemDetected: number;
 
 	// closures
@@ -144,6 +145,9 @@ export class Controller extends obsidian.Component {
 		if (this.currentFocusId === undefined) {
 			return;
 		}
+		this.focusedFile = this.searchInterface.getResultItemAt(
+			this.currentFocusId,
+		)?.file;
 		this.searchInterface.focusOn(this.currentFocusId);
 		this.cardViewComponent?.["focusOn"](this.currentFocusId);
 	}
@@ -228,6 +232,7 @@ export class Controller extends obsidian.Component {
 
 	private forget() {
 		this.currentFocusId = undefined;
+		this.focusedFile = undefined;
 		this.countSearchItemDetected = 0;
 	}
 
@@ -660,6 +665,13 @@ export class Controller extends obsidian.Component {
 		};
 	}
 
+	/** whether an item is selected and its file is still at the same position in the results */
+	private get selectionValid(): boolean {
+		if (this.currentFocusId === undefined || !this.focusedFile) return false;
+		const item = this.searchInterface.getResultItemAt(this.currentFocusId);
+		return item?.file === this.focusedFile;
+	}
+
 	private get shouldDetectSearchItems(): boolean {
 		return (
 			this.plugin.settings?.autoPreviewMode === "cardView" &&
@@ -675,10 +687,9 @@ export class Controller extends obsidian.Component {
 
 	private get onSearchResultsChanged(): () => void {
 		return () => {
-			// an item inserted between others or removed is not detected as a new item
-			if (this.currentFocusId === undefined) {
-				this.cardViewCheckDebouncer();
-			}
+			// an item inserted between others or removed is not detected as a new item,
+			// and new items are ignored while an item is selected
+			this.cardViewCheckDebouncer();
 		};
 	}
 
@@ -785,8 +796,9 @@ export class Controller extends obsidian.Component {
 			const ok = cardViewComponent["checkCardsRenderedCorrectly"](
 				this.filesToBeRendered(),
 			);
-			if (ok) return;
-			if (this.currentFocusId === undefined) {
+			const { selectionValid } = this;
+			if (ok && (selectionValid || this.currentFocusId === undefined)) return;
+			if (!selectionValid) {
 				this.reset();
 				this.renewCardViewPage();
 				// otherwise the next item detected would detach the cards just rendered

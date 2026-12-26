@@ -357,3 +357,87 @@ test('cards loaded while the options modal is open do not focus the search box',
 	await expect(window.locator(OPTION_MODAL)).toHaveCount(0);
 	await expect(searchInput).toBeFocused();
 });
+
+/** Create notes named `names` and list them by file name (A → Z). */
+async function searchNotes(window: Page, names: string[]) {
+	await createMatches(window, names);
+	await search(window, 'numbat');
+	await expectCardsToFollowResults(window, names.length);
+	await chooseSortOrder(window, 'g');
+	await expectCardsToFollowResults(window, names.length);
+	// the plugin checks the cards for a while after a change: wait until it is over
+	await window.waitForTimeout(1500);
+}
+
+async function createMatches(window: Page, names: string[]) {
+	await window.evaluate(async (names) => {
+		for (const name of names) {
+			// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+			await (globalThis as any).app.vault.create(`${name}.md`, 'numbat');
+		}
+	}, names);
+}
+
+test('cards are filled in after a selection as more results are found', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	await searchNotes(window, ['n1', 'n2']);
+
+	await window.keyboard.press('ArrowDown');
+	await expect(window.locator(SELECTED_CARD)).toHaveAttribute('data-path', 'n1.md');
+	await createMatches(window, ['n3', 'n4', 'n5', 'n6', 'n7', 'n8']);
+	await expectCardsToFollowResults(window, 8);
+	await expect(window.locator(SELECTED_CARD)).toHaveAttribute('data-path', 'n1.md');
+
+	await window.keyboard.press('Control+Enter');
+	await expect.poll(() => activeFile(window)).toBe('n1.md');
+});
+
+test('the selection is dropped when another file takes the place of the selected one', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	await searchNotes(window, ['n1', 'n2']);
+
+	await window.keyboard.press('ArrowDown');
+	await expect(window.locator(SELECTED_CARD)).toHaveAttribute('data-path', 'n1.md');
+	await createMatches(window, ['n0']);
+	await expectCardsToFollowResults(window, 3);
+	await expect(window.locator(SELECTED_CARD)).toHaveCount(0);
+	await expect(window.locator('.core-search-assistant_search-result-items-focus')).toHaveCount(0);
+
+	await window.keyboard.press('Control+Enter');
+	await window.waitForTimeout(500);
+	expect(await activeFile(window)).toBeUndefined();
+});
+
+test('cards of the remaining results are shown when the selected one is gone', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	await searchNotes(window, ['n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8']);
+
+	await window.keyboard.press('ArrowDown');
+	await window.keyboard.press('Control+]');
+	await expect(window.locator(SELECTED_CARD)).toHaveAttribute('data-path', 'n7.md');
+	await window.evaluate(async () => {
+		// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+		const { vault } = (globalThis as any).app;
+		for (const name of ['n5', 'n6', 'n7', 'n8']) {
+			await vault.delete(vault.getFileByPath(`${name}.md`));
+		}
+	});
+	await expectCardsToFollowResults(window, 4);
+	await expect(window.locator(SELECTED_CARD)).toHaveCount(0);
+});
+
+test('cards are shown for results found after selecting without any result', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	await search(window, 'numbat');
+	await window.waitForTimeout(1500);
+
+	await window.keyboard.press('ArrowDown');
+	await window.keyboard.press('ArrowDown');
+	await createMatches(window, ['n1', 'n2']);
+	await expectCardsToFollowResults(window, 2);
+	await expect(window.locator(SELECTED_CARD)).toHaveCount(0);
+});
