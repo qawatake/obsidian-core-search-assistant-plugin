@@ -101,7 +101,13 @@ export class SearchComponentInterface extends Component {
 
 	focusOn(pos: number) {
 		this.highlight(pos);
-		this.getResultItemAt(pos)?.containerEl.scrollIntoView(
+		const item = this.getResultItemAt(pos);
+		if (!item) return;
+		if (!item.containerEl.isConnected) {
+			// Obsidian detaches the items far from the visible ones: let it attach the item first
+			this.searchView?.dom.infinityScroll?.scrollIntoView?.(item);
+		}
+		item.containerEl.scrollIntoView(
 			this.plugin.settings?.keepSelectedItemsCentered
 				? { block: "center" }
 				: { block: "nearest" },

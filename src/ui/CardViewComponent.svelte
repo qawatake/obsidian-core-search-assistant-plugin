@@ -61,6 +61,10 @@ export function detachCards() {
 	cards = [];
 }
 
+export function hasCards(): boolean {
+	return cards.length > 0;
+}
+
 export function checkCardsRenderedCorrectly(files: TFile[]): boolean {
 	if (!checkLayout(layout)) return false;
 	for (let i = 0; i < cardsPerPage(layout); i++) {
