@@ -506,6 +506,130 @@ test('actions apply to the selected file right after the results have moved', as
 	});
 });
 
+/** Change settings of this plugin, as the settings tab does. */
+async function setSettings(window: Page, settings: Record<string, unknown>) {
+	await window.evaluate((settings) => {
+		// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+		const { plugins } = (globalThis as any).app.plugins;
+		Object.assign(plugins['obsidian-core-search-assistant-plugin'].settings, settings);
+	}, settings);
+}
+
+/** Like searchNotes, for the modes in which no card appears by itself. */
+async function searchNotesWithoutCards(window: Page, names: string[]) {
+	await createMatches(window, names);
+	await search(window, 'numbat');
+	await expect.poll(async () => (await resultNames(window)).length).toBe(names.length);
+	await chooseSortOrder(window, 'g');
+	await expect.poll(() => resultNames(window)).toEqual(names);
+}
+
+const HIGHLIGHTED = `${LIST_HIGHLIGHT} .search-result-file-title .tree-item-inner`;
+
+for (const centered of [false, true]) {
+	test(`arrow keys scroll to a selected file that has moved far away (centered: ${centered})`, async () => {
+		const window = await app.firstWindow();
+		await settleVaultWindow(app, window);
+		await setSettings(window, { autoPreviewMode: 'none', keepSelectedItemsCentered: centered });
+		const numbers = Array.from({ length: 100 }, (_, i) => String(i).padStart(2, '0'));
+		await createMatches(window, numbers.map((n) => `n${n}`));
+		await search(window, 'numbat');
+		await expect.poll(async () => (await resultNames(window))[0]).toMatch(/^n\d\d$/);
+		await window.waitForTimeout(1500);
+		await chooseSortOrder(window, 'g');
+		await expect.poll(async () => (await resultNames(window))[0]).toBe('n00');
+		await window.keyboard.press('ArrowDown');
+		await expect(window.locator(HIGHLIGHTED)).toHaveText('n00');
+
+		await createMatches(window, numbers.map((n) => `m${n}`));
+		await expect.poll(async () => (await resultNames(window))[0]).toBe('m00');
+		await window.waitForTimeout(1500);
+
+		const list = window.locator('.workspace-leaf-content[data-type="search"] .search-result-container');
+		for (const [key, name] of [['ArrowDown', 'n01'], ['ArrowDown', 'n02'], ['ArrowUp', 'n01']] as const) {
+			await window.keyboard.press(key);
+			await expect(window.locator(HIGHLIGHTED)).toHaveText(name);
+			await expect(window.locator(HIGHLIGHTED)).toBeInViewport();
+		}
+		if (centered) {
+			const offset = async () => {
+				const item = await window.locator(LIST_HIGHLIGHT).boundingBox();
+				const box = await list.boundingBox();
+				if (!item || !box) return Number.NaN;
+				return Math.abs(item.y + item.height / 2 - (box.y + box.height / 2));
+			};
+			await expect.poll(offset).toBeLessThan(30);
+		}
+	});
+}
+
+for (const autoPreviewMode of ['none', 'singleView', 'cardView']) {
+	test(`a listed item can be selected after the selected file is gone (${autoPreviewMode})`, async () => {
+		const window = await app.firstWindow();
+		await settleVaultWindow(app, window);
+		await setSettings(window, { autoPreviewMode, renderCardsManually: true });
+		await searchNotesWithoutCards(window, ['n1', 'n2']);
+
+		await window.keyboard.press('ArrowDown');
+		await window.keyboard.press('ArrowDown');
+		await expect(window.locator(HIGHLIGHTED)).toHaveText('n2');
+		await window.evaluate(async () => {
+			// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+			const { vault } = (globalThis as any).app;
+			await vault.delete(vault.getFileByPath('n2.md'));
+		});
+		await expect.poll(() => resultNames(window)).toEqual(['n1']);
+		await window.keyboard.press('ArrowDown');
+		await expect(window.locator(HIGHLIGHTED)).toHaveText('n1');
+		await window.keyboard.press('Control+Enter');
+		await expect.poll(() => activeFile(window)).toBe('n1.md');
+	});
+}
+
+test('cards rendered manually do not appear by themselves when the selected file moves', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	await setSettings(window, { renderCardsManually: true });
+	await searchNotesWithoutCards(window, ['n1', 'n2']);
+	// choosing a sort order renders the cards: search again to be without them
+	await search(window, 'numba');
+	await search(window, 'numbat');
+	await expect.poll(() => resultNames(window)).toEqual(['n1', 'n2']);
+	await expect(window.locator(CARD_NAME)).toHaveCount(0);
+
+	await window.keyboard.press('ArrowDown');
+	await expect(window.locator(HIGHLIGHTED)).toHaveText('n1');
+	await insertOnTop(window, 'n0');
+	await window.keyboard.press('ArrowDown');
+	await expect(window.locator(HIGHLIGHTED)).toHaveText('n2');
+	await expect(window.locator(CARD_NAME)).toHaveCount(0);
+
+	// cards already shown follow the selection
+	await window.keyboard.press('Enter');
+	await expect(window.locator(CARD_NAME)).toHaveText(['n0.md', 'n1.md', 'n2.md']);
+	await window.keyboard.press('ArrowDown');
+	await insertOnTop(window, 'n');
+	await window.keyboard.press('ArrowDown');
+	await expect(window.locator(CARD_NAME)).toHaveText(['n.md', 'n0.md', 'n1.md', 'n2.md']);
+	await expectSelected(window, 'n1');
+});
+
+for (const autoPreviewMode of ['none', 'cardView']) {
+	test(`the first result is opened when a key selected it before it was found (${autoPreviewMode})`, async () => {
+		const window = await app.firstWindow();
+		await settleVaultWindow(app, window);
+		await setSettings(window, { autoPreviewMode });
+		await search(window, 'numbat');
+		await window.waitForTimeout(1500);
+
+		await window.keyboard.press('ArrowDown');
+		await createMatches(window, ['n1']);
+		await expect.poll(() => resultNames(window)).toEqual(['n1']);
+		await window.keyboard.press('Control+Enter');
+		await expect.poll(() => activeFile(window)).toBe('n1.md');
+	});
+}
+
 test('the highlight in the result list stays when the selected file is modified', async () => {
 	const window = await app.firstWindow();
 	await settleVaultWindow(app, window);
