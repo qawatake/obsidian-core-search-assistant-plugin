@@ -279,7 +279,7 @@ test('missing cards are filled in on the page of the selected item', async () =>
 	await expectCardsToFollowResults(window, 8);
 	await window.waitForTimeout(1500);
 	await chooseSortOrder(window, 'l');
-	// An item selected before Obsidian has sorted the results is unselected when it moves.
+	// An item selected before Obsidian has sorted the results is followed to where it moves.
 	await expect.poll(async () => (await resultNames(window))[1], { intervals: [20] }).toBe('g-note');
 	await window.keyboard.press('ArrowDown');
 	await window.keyboard.press('Control+]');
@@ -395,21 +395,167 @@ test('cards are filled in after a selection as more results are found', async ()
 	await expect.poll(() => activeFile(window)).toBe('n1.md');
 });
 
-test('the selection is dropped when another file takes the place of the selected one', async () => {
+const LIST_HIGHLIGHT = '.core-search-assistant_search-result-items-focus';
+
+/** The selected file is `name` both in the result list and in the cards. */
+async function expectSelected(window: Page, name: string) {
+	await expect(window.locator(SELECTED_CARD)).toHaveCount(1);
+	await expect(window.locator(SELECTED_CARD)).toHaveAttribute('data-path', `${name}.md`);
+	await expect(window.locator(LIST_HIGHLIGHT)).toHaveCount(1);
+	await expect(window.locator(`${LIST_HIGHLIGHT} .search-result-file-title .tree-item-inner`)).toHaveText(name);
+}
+
+/** Add a result above all the others and return as soon as it is there. */
+async function insertOnTop(window: Page, name: string) {
+	await createMatches(window, [name]);
+	await expect
+		.poll(async () => (await resultNames(window))[0], { intervals: [20] })
+		.toBe(name);
+}
+
+test('the selection follows its file when another one takes its place', async () => {
 	const window = await app.firstWindow();
 	await settleVaultWindow(app, window);
 	await searchNotes(window, ['n1', 'n2']);
 
 	await window.keyboard.press('ArrowDown');
-	await expect(window.locator(SELECTED_CARD)).toHaveAttribute('data-path', 'n1.md');
-	await createMatches(window, ['n0']);
+	await expectSelected(window, 'n1');
+	await insertOnTop(window, 'n0');
 	await expectCardsToFollowResults(window, 3);
-	await expect(window.locator(SELECTED_CARD)).toHaveCount(0);
-	await expect(window.locator('.core-search-assistant_search-result-items-focus')).toHaveCount(0);
+	await expectSelected(window, 'n1');
 
+	await window.keyboard.press('ArrowDown');
+	await expectSelected(window, 'n2');
 	await window.keyboard.press('Control+Enter');
-	await window.waitForTimeout(500);
-	expect(await activeFile(window)).toBeUndefined();
+	await expect.poll(() => activeFile(window)).toBe('n2.md');
+});
+
+test('the cards turn to the page the selected file has moved to', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	await searchNotes(window, ['n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8']);
+
+	for (let i = 0; i < 6; i++) await window.keyboard.press('ArrowDown');
+	await expectSelected(window, 'n6');
+	await insertOnTop(window, 'n0');
+	await expect(window.locator(CARD_NAME)).toHaveText(['n6.md', 'n7.md', 'n8.md']);
+	await expectSelected(window, 'n6');
+
+	// a key pressed before the plugin checks the cards
+	await insertOnTop(window, 'n');
+	await window.keyboard.press('ArrowDown');
+	await expect(window.locator(CARD_NAME)).toHaveText(['n5.md', 'n6.md', 'n7.md', 'n8.md']);
+	await expectSelected(window, 'n7');
+});
+
+test('actions apply to the selected file right after the results have moved', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	// do not touch the real clipboard
+	await window.evaluate(() => {
+		// biome-ignore lint/suspicious/noExplicitAny: records what is copied
+		const g = globalThis as any;
+		g.copied = [];
+		navigator.clipboard.writeText = async (text) => {
+			g.copied.push(text);
+		};
+	});
+	await searchNotes(window, ['n1', 'n2']);
+	const select = async () => {
+		await window.keyboard.press('ArrowDown');
+		await expect(window.locator(SELECTED_CARD)).toHaveCount(1);
+	};
+	const selectedName = async () =>
+		(await window.locator(SELECTED_CARD).getAttribute('data-path'))?.replace('.md', '');
+	const searchAgain = async () => {
+		await search(window, '');
+		await search(window, 'numbat');
+		await window.waitForTimeout(1500);
+	};
+
+	await test.step('copy link', async () => {
+		await select();
+		expect(await selectedName()).toBe('n1');
+		await insertOnTop(window, 'm9');
+		await window.keyboard.press('Control+I');
+		// biome-ignore lint/suspicious/noExplicitAny: records what is copied
+		await expect.poll(() => window.evaluate(() => (globalThis as any).copied)).toEqual(['[[n1]]']);
+	});
+	await test.step('preview', async () => {
+		await insertOnTop(window, 'm8');
+		await window.keyboard.press('Control+Space');
+		const modal = window.locator('.core-search-assistant_preview-modal');
+		await expect(modal).toContainText('n1');
+		await window.keyboard.press('Control+Space');
+		await expect(modal).toHaveCount(0);
+	});
+	await test.step('open', async () => {
+		await window.waitForTimeout(500); // the preview gives the hotkeys back after a while
+		await insertOnTop(window, 'm7');
+		await window.keyboard.press('Control+Enter');
+		await expect.poll(() => activeFile(window)).toBe('n1.md');
+	});
+	await test.step('open in a new pane', async () => {
+		await searchAgain();
+		await select();
+		const name = await selectedName();
+		expect(name).toBe('m7');
+		await insertOnTop(window, 'm6');
+		await window.keyboard.press('Control+Shift+Enter');
+		await expect.poll(() => activeFile(window)).toBe('m7.md');
+	});
+});
+
+test('the highlight in the result list stays when the selected file is modified', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	await searchNotes(window, ['n1', 'n2']);
+
+	await window.keyboard.press('ArrowDown');
+	await expectSelected(window, 'n1');
+	await window.evaluate(async () => {
+		// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+		const { vault } = (globalThis as any).app;
+		await vault.modify(vault.getFileByPath('n1.md'), 'numbat numbat');
+	});
+	await window.waitForTimeout(2000);
+	await expectSelected(window, 'n1');
+});
+
+test('the result list does not scroll when the selection follows its file', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	await createMatches(
+		window,
+		Array.from({ length: 80 }, (_, i) => `n${String(i).padStart(2, '0')}`),
+	);
+	await search(window, 'numbat');
+	await expect(window.locator(CARD_NAME)).toHaveCount(CARDS_PER_PAGE);
+	await chooseSortOrder(window, 'g');
+	await expect(window.locator(CARD_NAME).first()).toHaveText('n00.md');
+	await window.waitForTimeout(1500);
+	await window.keyboard.press('ArrowDown');
+	await window.keyboard.press('Control+]');
+	await expect(window.locator(SELECTED_CARD)).toHaveAttribute('data-path', 'n06.md');
+
+	const list = window.locator('.workspace-leaf-content[data-type="search"] .search-result-container');
+	const scrollTop = () => list.evaluate((el) => Math.round(el.scrollTop));
+	await list.evaluate((el) => {
+		el.scrollTop = 600;
+	});
+	expect(await scrollTop()).toBe(600);
+	await window.evaluate(async () => {
+		// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+		const { vault } = (globalThis as any).app;
+		await vault.delete(vault.getFileByPath('n04.md'));
+	});
+
+	// n06 is now the last one of the first page
+	await expect(window.locator(CARD_NAME)).toHaveText(
+		['n00', 'n01', 'n02', 'n03', 'n05', 'n06'].map((name) => `${name}.md`),
+	);
+	await expect(window.locator(SELECTED_CARD)).toHaveAttribute('data-path', 'n06.md');
+	expect(await scrollTop()).toBe(600);
 });
 
 test('cards of the remaining results are shown when the selected one is gone', async () => {
