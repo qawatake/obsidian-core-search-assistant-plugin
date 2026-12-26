@@ -443,3 +443,41 @@ test('cards are shown for results found after selecting without any result', asy
 	await expectCardsToFollowResults(window, 2);
 	await expect(window.locator(SELECTED_CARD)).toHaveCount(0);
 });
+
+test('the result list does not scroll back to the selected item when the cards are corrected', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	await createMatches(
+		window,
+		Array.from({ length: 80 }, (_, i) => `n${String(i).padStart(2, '0')}`),
+	);
+	await search(window, 'numbat');
+	await expect(window.locator(CARD_NAME)).toHaveCount(CARDS_PER_PAGE);
+	await chooseSortOrder(window, 'g');
+	await expect(window.locator(CARD_NAME).first()).toHaveText('n00.md');
+	await window.waitForTimeout(1500);
+	await window.keyboard.press('ArrowDown');
+
+	const list = window.locator('.workspace-leaf-content[data-type="search"] .search-result-container');
+	const scrollTop = () => list.evaluate((el) => Math.round(el.scrollTop));
+	await list.evaluate((el) => {
+		el.scrollTop = 200;
+	});
+	expect(await scrollTop()).toBe(200);
+	await window.evaluate(async () => {
+		// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+		const { vault } = (globalThis as any).app;
+		await vault.delete(vault.getFileByPath('n04.md'));
+	});
+
+	await expect(window.locator(CARD_NAME)).toHaveText(
+		['n00', 'n01', 'n02', 'n03', 'n05', 'n06'].map((name) => `${name}.md`),
+	);
+	await expect(window.locator(SELECTED_CARD)).toHaveAttribute('data-path', 'n00.md');
+	await expect(window.locator('.core-search-assistant_search-result-items-focus')).toHaveCount(1);
+	expect(await scrollTop()).toBe(200);
+
+	// selecting with a key still scrolls to the item
+	await window.keyboard.press('ArrowDown');
+	await expect.poll(scrollTop).toBeLessThan(200);
+});

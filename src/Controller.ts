@@ -798,7 +798,7 @@ export class Controller extends obsidian.Component {
 			);
 			const { selectionValid } = this;
 			if (ok && (selectionValid || this.currentFocusId === undefined)) return;
-			if (!selectionValid) {
+			if (!selectionValid || this.currentFocusId === undefined) {
 				this.reset();
 				this.renewCardViewPage();
 				// otherwise the next item detected would detach the cards just rendered
@@ -807,9 +807,9 @@ export class Controller extends obsidian.Component {
 					this.cardsPerPage() ?? 0,
 				);
 			} else {
-				// keep the selection
+				// keep the selection, and the scroll position of the results
 				this.renewCardViewPage();
-				this.focus();
+				this.searchInterface.highlight(this.currentFocusId);
 			}
 		};
 	}

@@ -99,19 +99,19 @@ export class SearchComponentInterface extends Component {
 	}
 
 	focusOn(pos: number) {
-		this.unfocus();
-
-		const item = this.getResultItemAt(pos);
-		if (!item) {
-			return;
-		}
-		item.containerEl.addClass(
-			"core-search-assistant_search-result-items-focus",
-		);
-		item.containerEl.scrollIntoView(
+		this.highlight(pos);
+		this.getResultItemAt(pos)?.containerEl.scrollIntoView(
 			this.plugin.settings?.keepSelectedItemsCentered
 				? { block: "center" }
 				: { block: "nearest" },
+		);
+	}
+
+	// without scrolling to the item
+	highlight(pos: number) {
+		this.unfocus();
+		this.getResultItemAt(pos)?.containerEl.addClass(
+			"core-search-assistant_search-result-items-focus",
 		);
 	}
 
