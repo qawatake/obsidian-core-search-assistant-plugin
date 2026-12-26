@@ -2,6 +2,7 @@ import { ModeScope } from "ModeScope";
 import {
 	type CoreSearchAssistantEvents,
 	EVENT_SEARCH_RESULT_ITEM_DETECTED,
+	EVENT_SEARCH_RESULTS_CHANGED,
 	EVENT_SORT_ORDER_CHANGED,
 } from "SearchEvents";
 import { parseCardLayout } from "Setting";
@@ -89,10 +90,7 @@ export class Controller extends obsidian.Component {
 			if (this.plugin.settings?.autoToggleSidebar) {
 				this.collapseOppositeSidedock();
 			}
-			const shouldDetectSearchItems =
-				this.plugin.settings?.autoPreviewMode === "cardView" &&
-				this.plugin.settings.renderCardsManually === false;
-			if (shouldDetectSearchItems) {
+			if (this.shouldDetectSearchItems) {
 				this.searchInterface.startWatching(this.events);
 				// delay to render cards after expanding sidebar
 				await delay(DELAY_TO_RENDER_CARD_VIEW_ON_ENTRY_IN_MILLISECOND);
@@ -114,6 +112,10 @@ export class Controller extends obsidian.Component {
 		this.unfocus();
 		this.cardViewComponent?.["detachCards"]();
 		this.countSearchItemDetected = 0;
+		if (this.shouldDetectSearchItems) {
+			// necessary because no item is detected when the results are only reordered below the first one
+			this.cardViewCheckDebouncer();
+		}
 	}
 
 	exit(reason?: SearchModeExitReason) {
@@ -420,6 +422,10 @@ export class Controller extends obsidian.Component {
 		);
 
 		this.registerEvent(
+			this.events.on(EVENT_SEARCH_RESULTS_CHANGED, this.onSearchResultsChanged),
+		);
+
+		this.registerEvent(
 			this.events.on(EVENT_SORT_ORDER_CHANGED, this.onSortOrderChanged),
 		);
 
@@ -651,6 +657,22 @@ export class Controller extends obsidian.Component {
 			this.cardViewComponent?.["addCard"](item.file);
 			this.cardViewCheckDebouncer();
 			this.countSearchItemDetected++;
+		};
+	}
+
+	private get shouldDetectSearchItems(): boolean {
+		return (
+			this.plugin.settings?.autoPreviewMode === "cardView" &&
+			this.plugin.settings.renderCardsManually === false
+		);
+	}
+
+	private get onSearchResultsChanged(): () => void {
+		return () => {
+			// an item inserted between others or removed is not detected as a new item
+			if (this.currentFocusId === undefined) {
+				this.cardViewCheckDebouncer();
+			}
 		};
 	}
 

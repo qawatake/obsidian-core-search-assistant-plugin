@@ -1,6 +1,7 @@
 import {
 	type CoreSearchAssistantEvents,
 	EVENT_SEARCH_RESULT_ITEM_DETECTED,
+	EVENT_SEARCH_RESULTS_CHANGED,
 	EVENT_SORT_ORDER_CHANGED,
 } from "SearchEvents";
 import type CoreSearchAssistantPlugin from "main";
@@ -332,6 +333,7 @@ export class SearchComponentInterface extends Component {
 		mutations: MutationRecord[],
 		_observer: MutationObserver,
 	) => {
+		this.events.trigger(EVENT_SEARCH_RESULTS_CHANGED);
 		for (const mutation of mutations) {
 			if (mutation.addedNodes.length === 0) {
 				continue;
