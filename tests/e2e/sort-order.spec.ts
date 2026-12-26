@@ -114,10 +114,6 @@ async function expectCardsToFollowResults(window: Page, count: number): Promise<
 }
 
 async function chooseSortOrder(window: Page, key: string) {
-	// A card focuses the search box once its content is loaded. If that happened
-	// while the modal is open, the key would also be typed into the search box.
-	await expect(window.locator(CARD_NAME).first()).toBeVisible();
-	await window.waitForTimeout(500);
 	await window.keyboard.press('Shift+Space');
 	await expect(window.locator(OPTION_MODAL)).toBeVisible();
 	await window.keyboard.press(key);
@@ -320,4 +316,44 @@ test('cards are corrected while the results keep changing', async () => {
 			(name) => `${name}.md`,
 		),
 	);
+});
+
+test('cards loaded while the options modal is open do not focus the search box', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	await window.evaluate(() => {
+		// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+		const { workspace } = (globalThis as any).app;
+		const proto = Object.getPrototypeOf(workspace.getMostRecentLeaf());
+		const { openFile } = proto;
+		proto.openFile = async function (...args: unknown[]) {
+			await openFile.apply(this, args);
+			await new Promise((resolve) => setTimeout(resolve, 800));
+		};
+	});
+	await search(window, 'hoge');
+	await expect(window.locator(CARD_NAME)).toHaveText('hoge.md');
+
+	await window.keyboard.press('Shift+Space');
+	await expect(window.locator(OPTION_MODAL)).toBeVisible();
+	const searchInput = window.getByRole('searchbox', { name: 'Search...' });
+	// Obsidian moves the focus back into the modal at once, but a key pressed
+	// before that is typed into the search box: look at the focus events.
+	const focused = await searchInput.evaluate(async (el) => {
+		let count = 0;
+		const onFocus = () => count++;
+		el.addEventListener('focus', onFocus);
+		await new Promise((resolve) => setTimeout(resolve, 1200)); // the card is loaded meanwhile
+		el.removeEventListener('focus', onFocus);
+		return count;
+	});
+	expect(focused).toBe(0);
+	await window.keyboard.press('h');
+	await expect(searchInput).toHaveValue('hoge');
+	expect(await currentSortOrder(window)).toBe('alphabeticalReverse');
+
+	// the search box has the focus again once the modal is closed
+	await window.keyboard.press('Escape');
+	await expect(window.locator(OPTION_MODAL)).toHaveCount(0);
+	await expect(searchInput).toBeFocused();
 });

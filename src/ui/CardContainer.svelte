@@ -6,7 +6,7 @@ import { MarkdownViewGeneratorExtension } from "interfaces/viewGeneratorExtensio
 import { NonMarkdownViewGeneratorExtension } from "interfaces/viewGeneratorExtensions/NonMarkdown";
 import type { TFile } from "obsidian";
 import { createEventDispatcher, onDestroy, onMount } from "svelte";
-import { app } from "ui/store";
+import { app, plugin } from "ui/store";
 
 // consts
 // extension: file type
@@ -84,7 +84,10 @@ onMount(async () => {
 			.load("preview");
 	}
 
-	focusEl?.focus();
+	// an open modal gives the focus back by itself when it is closed
+	if (!$plugin.controller?.modalOpen) {
+		focusEl?.focus();
+	}
 	// setFileIcon(file);
 });
 

@@ -667,6 +667,10 @@ export class Controller extends obsidian.Component {
 		);
 	}
 
+	get modalOpen(): boolean {
+		return this.modeScope.modalOpen;
+	}
+
 	private get onSearchResultsChanged(): () => void {
 		return () => {
 			// an item inserted between others or removed is not detected as a new item
