@@ -595,6 +595,63 @@ async function deleteNote(window: Page, name: string) {
 	await expect.poll(() => resultNames(window)).not.toContain(name);
 }
 
+for (const autoPreviewMode of ['none', 'cardView']) {
+	test(`arrow keys go on from the position of a selected file that is gone (${autoPreviewMode})`, async () => {
+		const window = await app.firstWindow();
+		await settleVaultWindow(app, window);
+		await setSettings(window, { autoPreviewMode, renderCardsManually: true });
+		await searchNotesWithoutCards(window, ['n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8']);
+		if (autoPreviewMode === 'cardView') {
+			await window.keyboard.press('Enter');
+			await expect(window.locator(CARD_NAME)).toHaveCount(CARDS_PER_PAGE);
+		}
+		const expectHighlighted = async (name: string) => {
+			await expect(window.locator(HIGHLIGHTED)).toHaveText(name);
+			if (autoPreviewMode === 'cardView') await expectSelected(window, name);
+		};
+
+		for (let i = 0; i < 7; i++) await window.keyboard.press('ArrowDown');
+		await expectHighlighted('n7');
+		await deleteNote(window, 'n7');
+		await window.keyboard.press('ArrowDown');
+		await expectHighlighted('n8'); // took the position of n7
+		await deleteNote(window, 'n8');
+		await window.keyboard.press('ArrowDown');
+		await expectHighlighted('n6'); // the last one
+		await deleteNote(window, 'n6');
+		await window.keyboard.press('ArrowUp');
+		await expectHighlighted('n5');
+		for (let i = 0; i < 4; i++) await window.keyboard.press('ArrowUp');
+		await expectHighlighted('n1');
+		await deleteNote(window, 'n1');
+		await window.keyboard.press('ArrowUp');
+		await expectHighlighted('n2'); // the first one
+	});
+}
+
+test('arrow keys select a result again after the selected file, the only result, is gone', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	const errors: Error[] = [];
+	window.on('pageerror', (error) => errors.push(error));
+	await setSettings(window, { autoPreviewMode: 'none' });
+	await searchNotesWithoutCards(window, ['n1']);
+
+	await window.keyboard.press('ArrowDown');
+	await expect(window.locator(HIGHLIGHTED)).toHaveText('n1');
+	await deleteNote(window, 'n1');
+	await window.keyboard.press('ArrowDown');
+	await window.keyboard.press('ArrowUp');
+	await createMatches(window, ['n2', 'n3']);
+	await expect.poll(() => resultNames(window)).toEqual(['n2', 'n3']);
+	await expect(window.locator(LIST_HIGHLIGHT)).toHaveCount(0);
+	await window.keyboard.press('ArrowDown');
+	await expect(window.locator(HIGHLIGHTED)).toHaveText('n2');
+	await window.keyboard.press('Control+Enter');
+	await expect.poll(() => activeFile(window)).toBe('n2.md');
+	expect(errors).toEqual([]);
+});
+
 test('a selected file is opened after it has been created again or renamed', async () => {
 	const window = await app.firstWindow();
 	await settleVaultWindow(app, window);
