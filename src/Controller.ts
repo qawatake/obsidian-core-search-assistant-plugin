@@ -62,7 +62,7 @@ export class Controller extends obsidian.Component {
 		this.cardViewCheckDebouncer = debounce(
 			this.onCheckCardView,
 			DELAY_TO_RELOAD_IN_MILLISECOND,
-			true,
+			false, // otherwise the check would be put off as long as the results keep changing
 		);
 
 		// state variables
@@ -779,9 +779,19 @@ export class Controller extends obsidian.Component {
 			const ok = cardViewComponent["checkCardsRenderedCorrectly"](
 				this.filesToBeRendered(),
 			);
-			if (!ok) {
+			if (ok) return;
+			if (this.currentFocusId === undefined) {
 				this.reset();
 				this.renewCardViewPage();
+				// otherwise the next item detected would detach the cards just rendered
+				this.countSearchItemDetected = Math.min(
+					this.searchInterface.count(),
+					this.cardsPerPage() ?? 0,
+				);
+			} else {
+				// keep the selection
+				this.renewCardViewPage();
+				this.focus();
 			}
 		};
 	}

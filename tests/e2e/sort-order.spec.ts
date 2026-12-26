@@ -16,6 +16,7 @@ test.afterEach(async () => {
 });
 
 const CARD_NAME = '.card-view-container .file-name-container';
+const SELECTED_CARD = '.core-search-assistant_card-container.is-selected';
 const CARDS_PER_PAGE = 6; // of the default layout
 const OPTION_MODAL = '.core-search-assistant_option-modal';
 const RESULT_TITLE = '.workspace-leaf-content[data-type="search"] .search-result-file-title .tree-item-inner';
@@ -83,6 +84,11 @@ function currentSortOrder(window: Page): Promise<string> {
 		// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
 		() => (globalThis as any).app.workspace.getLeavesOfType('search')[0].view.dom.sortOrder,
 	);
+}
+
+function activeFile(window: Page): Promise<string | undefined> {
+	// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+	return window.evaluate(() => (globalThis as any).app.workspace.getActiveFile()?.path);
 }
 
 /** The line this plugin puts under the search box. */
@@ -245,4 +251,73 @@ test('a sort order this plugin does not know does not disable it', async () => {
 	await expect(sortOrderLine(window, 'Sort by file name (A → Z)')).toBeVisible();
 	await expectCardsToFollowResults(window, 8);
 	expect(errors).toEqual([]);
+});
+
+test('an item selected right after choosing a sort order stays selected', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	await search(window, 'hoge');
+	await expectCardsToFollowResults(window, 1);
+
+	await chooseSortOrder(window, 'h');
+	await window.keyboard.press('ArrowDown');
+	// the plugin checks the cards after a while and fills in the missing ones
+	await expectCardsToFollowResults(window, 1);
+	await window.waitForTimeout(1500);
+	await expect(window.locator(SELECTED_CARD)).toHaveAttribute('data-path', 'hoge.md');
+	await expect(window.locator('.core-search-assistant_search-result-items-focus')).toHaveCount(1);
+
+	await window.keyboard.press('Control+Enter');
+	await expect.poll(() => activeFile(window)).toBe('hoge.md');
+});
+
+test('missing cards are filled in on the page of the selected item', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	await createNotes(window);
+	await search(window, 'quokka');
+	await expectCardsToFollowResults(window, 8);
+
+	// b-quokka comes first under both sort orders, so the cards are only rendered by the check
+	await chooseSortOrder(window, 'k');
+	await expectCardsToFollowResults(window, 8);
+	await window.waitForTimeout(1500);
+	await chooseSortOrder(window, 'l');
+	await window.keyboard.press('ArrowDown');
+	await window.keyboard.press('Control+]');
+	await window.waitForTimeout(1500);
+
+	const secondPage = (await resultNames(window)).slice(CARDS_PER_PAGE);
+	await expect(window.locator(CARD_NAME)).toHaveText(secondPage.map((name) => `${name}.md`));
+	await expect(window.locator(SELECTED_CARD)).toHaveAttribute('data-path', `${secondPage[0]}.md`);
+	await window.keyboard.press('Control+Enter');
+	await expect.poll(() => activeFile(window)).toBe(`${secondPage[0]}.md`);
+});
+
+test('cards are corrected while the results keep changing', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	await createNotes(window);
+	await search(window, 'quokka');
+	await expectCardsToFollowResults(window, 8);
+	await chooseSortOrder(window, 'g');
+	await expectCardsToFollowResults(window, 8);
+	await window.waitForTimeout(1500);
+
+	// a new result every 300 ms for 6 s, all of them after the first two
+	const done = window.evaluate(async () => {
+		// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+		const { vault } = (globalThis as any).app;
+		for (let i = 0; i < 20; i++) {
+			await vault.create(`b-quokka ${String(i).padStart(2, '0')}.md`, 'quokka');
+			await new Promise((resolve) => setTimeout(resolve, 300));
+		}
+	});
+	await expect(window.locator(CARD_NAME).nth(2)).toHaveText('b-quokka 00.md', { timeout: 3000 });
+	await done;
+	await expect(window.locator(CARD_NAME)).toHaveText(
+		['a-note', 'b-quokka', 'b-quokka 00', 'b-quokka 01', 'b-quokka 02', 'b-quokka 03'].map(
+			(name) => `${name}.md`,
+		),
+	);
 });
