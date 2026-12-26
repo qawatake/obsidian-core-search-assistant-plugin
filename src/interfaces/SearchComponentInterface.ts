@@ -1,6 +1,7 @@
 import {
 	type CoreSearchAssistantEvents,
 	EVENT_SEARCH_RESULT_ITEM_DETECTED,
+	EVENT_SEARCH_RESULTS_CHANGED,
 	EVENT_SORT_ORDER_CHANGED,
 } from "SearchEvents";
 import type CoreSearchAssistantPlugin from "main";
@@ -15,7 +16,7 @@ import {
 	type WorkspaceLeaf,
 	WorkspaceSidedock,
 } from "obsidian";
-import { isSearchView } from "types/Guards";
+import { isKnownSortOrder, isSearchView } from "types/Guards";
 import { searchOptions } from "types/Option";
 import { LinkedList } from "utils/LinkedList";
 
@@ -25,6 +26,7 @@ export class SearchComponentInterface extends Component {
 	private readonly events: CoreSearchAssistantEvents;
 	private sortOrderContainerEl: HTMLElement | undefined;
 	private sortOrderContentEl: HTMLElement | undefined;
+	private displayedSortOrder: string | undefined;
 
 	// watch search results to be rendered
 	private observer: MutationObserver;
@@ -91,20 +93,25 @@ export class SearchComponentInterface extends Component {
 		return sortOrder !== originalOrder;
 	}
 
-	focusOn(pos: number) {
-		this.unfocus();
+	get canSortByRelevance(): boolean {
+		const dom = this.searchView?.dom;
+		return dom !== undefined && "relevance" in dom;
+	}
 
-		const item = this.getResultItemAt(pos);
-		if (!item) {
-			return;
-		}
-		item.containerEl.addClass(
-			"core-search-assistant_search-result-items-focus",
-		);
-		item.containerEl.scrollIntoView(
+	focusOn(pos: number) {
+		this.highlight(pos);
+		this.getResultItemAt(pos)?.containerEl.scrollIntoView(
 			this.plugin.settings?.keepSelectedItemsCentered
 				? { block: "center" }
 				: { block: "nearest" },
+		);
+	}
+
+	// without scrolling to the item
+	highlight(pos: number) {
+		this.unfocus();
+		this.getResultItemAt(pos)?.containerEl.addClass(
+			"core-search-assistant_search-result-items-focus",
 		);
 	}
 
@@ -146,12 +153,14 @@ export class SearchComponentInterface extends Component {
 		if (!this.sortOrderContentEl) {
 			return;
 		}
-		const originalContent = this.sortOrderContentEl.textContent;
-		this.sortOrderContentEl.textContent = searchOptions[sortOrder].description;
-		if (
-			events !== undefined &&
-			originalContent !== this.sortOrderContentEl.textContent
-		) {
+		const originalSortOrder = this.displayedSortOrder;
+		this.displayedSortOrder = sortOrder;
+		const known = isKnownSortOrder(sortOrder);
+		this.sortOrderContentEl.textContent = known
+			? searchOptions[sortOrder].description
+			: "";
+		this.sortOrderContainerEl?.toggle(known);
+		if (events !== undefined && originalSortOrder !== sortOrder) {
 			events.trigger(EVENT_SORT_ORDER_CHANGED);
 		}
 	}
@@ -324,6 +333,7 @@ export class SearchComponentInterface extends Component {
 		mutations: MutationRecord[],
 		_observer: MutationObserver,
 	) => {
+		this.events.trigger(EVENT_SEARCH_RESULTS_CHANGED);
 		for (const mutation of mutations) {
 			if (mutation.addedNodes.length === 0) {
 				continue;

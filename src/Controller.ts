@@ -2,6 +2,7 @@ import { ModeScope } from "ModeScope";
 import {
 	type CoreSearchAssistantEvents,
 	EVENT_SEARCH_RESULT_ITEM_DETECTED,
+	EVENT_SEARCH_RESULTS_CHANGED,
 	EVENT_SORT_ORDER_CHANGED,
 } from "SearchEvents";
 import { parseCardLayout } from "Setting";
@@ -39,6 +40,7 @@ export class Controller extends obsidian.Component {
 
 	// state variables
 	private currentFocusId: number | undefined;
+	private focusedFile: TFile | undefined; // to notice that currentFocusId points to another file
 	private countSearchItemDetected: number;
 
 	// closures
@@ -61,7 +63,7 @@ export class Controller extends obsidian.Component {
 		this.cardViewCheckDebouncer = debounce(
 			this.onCheckCardView,
 			DELAY_TO_RELOAD_IN_MILLISECOND,
-			true,
+			false, // otherwise the check would be put off as long as the results keep changing
 		);
 
 		// state variables
@@ -89,10 +91,7 @@ export class Controller extends obsidian.Component {
 			if (this.plugin.settings?.autoToggleSidebar) {
 				this.collapseOppositeSidedock();
 			}
-			const shouldDetectSearchItems =
-				this.plugin.settings?.autoPreviewMode === "cardView" &&
-				this.plugin.settings.renderCardsManually === false;
-			if (shouldDetectSearchItems) {
+			if (this.shouldDetectSearchItems) {
 				this.searchInterface.startWatching(this.events);
 				// delay to render cards after expanding sidebar
 				await delay(DELAY_TO_RENDER_CARD_VIEW_ON_ENTRY_IN_MILLISECOND);
@@ -114,6 +113,10 @@ export class Controller extends obsidian.Component {
 		this.unfocus();
 		this.cardViewComponent?.["detachCards"]();
 		this.countSearchItemDetected = 0;
+		if (this.shouldDetectSearchItems) {
+			// necessary because no item is detected when the results are only reordered below the first one
+			this.cardViewCheckDebouncer();
+		}
 	}
 
 	exit(reason?: SearchModeExitReason) {
@@ -142,6 +145,9 @@ export class Controller extends obsidian.Component {
 		if (this.currentFocusId === undefined) {
 			return;
 		}
+		this.focusedFile = this.searchInterface.getResultItemAt(
+			this.currentFocusId,
+		)?.file;
 		this.searchInterface.focusOn(this.currentFocusId);
 		this.cardViewComponent?.["focusOn"](this.currentFocusId);
 	}
@@ -226,6 +232,7 @@ export class Controller extends obsidian.Component {
 
 	private forget() {
 		this.currentFocusId = undefined;
+		this.focusedFile = undefined;
 		this.countSearchItemDetected = 0;
 	}
 
@@ -417,6 +424,10 @@ export class Controller extends obsidian.Component {
 				EVENT_SEARCH_RESULT_ITEM_DETECTED,
 				this.onSearchResultItemDetected,
 			),
+		);
+
+		this.registerEvent(
+			this.events.on(EVENT_SEARCH_RESULTS_CHANGED, this.onSearchResultsChanged),
 		);
 
 		this.registerEvent(
@@ -654,6 +665,34 @@ export class Controller extends obsidian.Component {
 		};
 	}
 
+	/** whether an item is selected and its file is still at the same position in the results */
+	private get selectionValid(): boolean {
+		if (this.currentFocusId === undefined || !this.focusedFile) return false;
+		const item = this.searchInterface.getResultItemAt(this.currentFocusId);
+		return item?.file === this.focusedFile;
+	}
+
+	private get shouldDetectSearchItems(): boolean {
+		return (
+			this.plugin.settings?.autoPreviewMode === "cardView" &&
+			this.plugin.settings.renderCardsManually === false
+		);
+	}
+
+	/** whether something that took the focus may give it back to the search box */
+	get canFocusSearchInput(): boolean {
+		// focusing the search box enters search mode, and a modal gives the focus back by itself when it is closed
+		return this.modeScope.inSearchMode && !this.modeScope.modalOpen;
+	}
+
+	private get onSearchResultsChanged(): () => void {
+		return () => {
+			// an item inserted between others or removed is not detected as a new item,
+			// and new items are ignored while an item is selected
+			this.cardViewCheckDebouncer();
+		};
+	}
+
 	private renewCardViewComponent() {
 		this.cardViewComponent?.$destroy();
 		const { settings } = this.plugin;
@@ -757,9 +796,20 @@ export class Controller extends obsidian.Component {
 			const ok = cardViewComponent["checkCardsRenderedCorrectly"](
 				this.filesToBeRendered(),
 			);
-			if (!ok) {
+			const { selectionValid } = this;
+			if (ok && (selectionValid || this.currentFocusId === undefined)) return;
+			if (!selectionValid || this.currentFocusId === undefined) {
 				this.reset();
 				this.renewCardViewPage();
+				// otherwise the next item detected would detach the cards just rendered
+				this.countSearchItemDetected = Math.min(
+					this.searchInterface.count(),
+					this.cardsPerPage() ?? 0,
+				);
+			} else {
+				// keep the selection, and the scroll position of the results
+				this.renewCardViewPage();
+				this.searchInterface.highlight(this.currentFocusId);
 			}
 		};
 	}

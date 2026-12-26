@@ -6,7 +6,7 @@ import { MarkdownViewGeneratorExtension } from "interfaces/viewGeneratorExtensio
 import { NonMarkdownViewGeneratorExtension } from "interfaces/viewGeneratorExtensions/NonMarkdown";
 import type { TFile } from "obsidian";
 import { createEventDispatcher, onDestroy, onMount } from "svelte";
-import { app } from "ui/store";
+import { app, plugin } from "ui/store";
 
 // consts
 // extension: file type
@@ -84,7 +84,9 @@ onMount(async () => {
 			.load("preview");
 	}
 
-	focusEl?.focus();
+	if ($plugin.controller?.canFocusSearchInput) {
+		focusEl?.focus();
+	}
 	// setFileIcon(file);
 });
 

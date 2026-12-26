@@ -35,6 +35,10 @@ export const searchOptions: SearchOptions = {
 		iconId: "expand-vertically",
 		description: "Toggle showing more context",
 	},
+	byRelevance: {
+		iconId: "down-arrow-with-tail",
+		description: "Sort by relevance",
+	},
 	alphabetical: {
 		iconId: "down-arrow-with-tail",
 		description: "Sort by file name (A → Z)",
