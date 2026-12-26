@@ -5,6 +5,9 @@ import { contain, getHotkey } from "utils/Keymap";
 
 // must call `unload` when it is not necessary
 export class HotkeySetter {
+	// only one setter listens to keys at a time
+	private static listeningSetter: HotkeySetter | undefined;
+
 	private readonly app: App;
 	private readonly containerEl: HTMLElement;
 	private readonly text: string;
@@ -58,8 +61,8 @@ export class HotkeySetter {
 	}
 
 	private onunload() {
-		this.component?.$destroy();
 		this.stopListening();
+		this.component?.$destroy();
 	}
 
 	private onRestored = () => {
@@ -92,20 +95,18 @@ export class HotkeySetter {
 	private onStartListening = () => {
 		const { component } = this;
 		if (!component) return;
+		// pressing a button while listening, of this setter or another one, must not leave the previous scope behind
+		HotkeySetter.listeningSetter?.stopListening();
+		HotkeySetter.listeningSetter = this;
 		component.$set({
 			listening: true,
 		});
-		// pressing the button again while listening must not leave the previous scope behind
-		this.stopListening();
 		this.scope = new Scope();
 		this.app.keymap.pushScope(this.scope);
 		this.scope.register(null as any, null, (evt) => {
 			evt.preventDefault(); // to prevent scroll
 
 			if (evt.key === "Escape") {
-				component.$set({
-					listening: false,
-				});
 				this.stopListening();
 				return;
 			}
@@ -122,9 +123,6 @@ export class HotkeySetter {
 			component.$set({
 				hotkeys: renewed,
 			});
-			component.$set({
-				listening: false,
-			});
 			this.stopListening();
 		});
 	};
@@ -133,5 +131,11 @@ export class HotkeySetter {
 		if (!this.scope) return;
 		this.app.keymap.popScope(this.scope);
 		this.scope = undefined;
+		this.component.$set({
+			listening: false,
+		});
+		if (HotkeySetter.listeningSetter === this) {
+			HotkeySetter.listeningSetter = undefined;
+		}
 	}
 }
