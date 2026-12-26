@@ -681,7 +681,8 @@ export class Controller extends obsidian.Component {
 				: this.searchInterface.getResultItemAt(this.currentFocusId);
 		}
 		return this.searchInterface.resultItems.find(
-			(item) => item.file === this.focusedFile,
+			// not the same object if the file has been deleted and created again
+			(item) => item.file.path === this.focusedFile?.path,
 		);
 	}
 
