@@ -6,7 +6,7 @@ import HotkeySetting from "./HotkeySetting.svelte";
 // props
 export let actionName: string | undefined;
 export let hotkeys: Hotkey[] | undefined;
-export const listening = false;
+export let listening = false;
 
 // binds
 let restoreButtonEl: HTMLElement | undefined;
