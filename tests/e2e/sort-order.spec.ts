@@ -279,6 +279,8 @@ test('missing cards are filled in on the page of the selected item', async () =>
 	await expectCardsToFollowResults(window, 8);
 	await window.waitForTimeout(1500);
 	await chooseSortOrder(window, 'l');
+	// An item selected before Obsidian has sorted the results is unselected when it moves.
+	await expect.poll(async () => (await resultNames(window))[1], { intervals: [20] }).toBe('g-note');
 	await window.keyboard.press('ArrowDown');
 	await window.keyboard.press('Control+]');
 	await window.waitForTimeout(1500);
