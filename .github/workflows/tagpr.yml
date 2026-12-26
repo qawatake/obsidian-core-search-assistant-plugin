@@ -48,7 +48,7 @@ jobs:
         with:
           version: 2026.8.3
           install: true
-          cache: true # [default: true] cache mise using GitHub's cache
+          cache: false # [default: true] cache mise using GitHub's cache
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Lint
