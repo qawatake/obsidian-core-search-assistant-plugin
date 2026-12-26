@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       svelte:
-        specifier: 5.60.2
-        version: 5.60.2
+        specifier: 5.61.1
+        version: 5.61.1
     devDependencies:
       '@biomejs/biome':
         specifier: 2.6.11
@@ -35,7 +35,7 @@ importers:
         version: 0.28.2
       esbuild-svelte:
         specifier: 0.9.5
-        version: 0.9.5(esbuild@0.28.2)(svelte@5.60.2)
+        version: 0.9.5(esbuild@0.28.2)(svelte@5.61.1)
       obsidian:
         specifier: 1.16.0
         version: 1.16.0(@codemirror/state@6.7.6)(@codemirror/view@6.43.13)
@@ -603,8 +603,8 @@ packages:
     resolution: {integrity: sha512-MvjXzkz/BOfyVDkG0oFOtBxHX2u3gKbMHIF/dXblZsgD3BWOFLmHovIpZY7BykJdAjcqRCBi1WYBNdEC9yI7vg==}
     engines: {node: '>= 8.0'}
 
-  svelte@5.60.2:
-    resolution: {integrity: sha512-AlsscDbX17QNh1MV4ZO/7a8XpjDrWTDX8Wv3QjHzFATvC7NL+z/PRvu0poBAkVZe8dvpvieGBqcJio7aopkh0A==}
+  svelte@5.61.1:
+    resolution: {integrity: sha512-2YU/U7NOZETqZwyug2CM/tGF361yMEq6XwRvs1pArKGUixpLTbPKUN8oFuDi26Vtzj0QDuullT3NEAuRW4j0FQ==}
     engines: {node: '>=18'}
 
   typescript@5.9.3:
@@ -922,11 +922,11 @@ snapshots:
 
   env-paths@3.0.0: {}
 
-  esbuild-svelte@0.9.5(esbuild@0.28.2)(svelte@5.60.2):
+  esbuild-svelte@0.9.5(esbuild@0.28.2)(svelte@5.61.1):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       esbuild: 0.28.2
-      svelte: 5.60.2
+      svelte: 5.61.1
 
   esbuild@0.28.2:
     optionalDependencies:
@@ -1052,7 +1052,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  svelte@5.60.2:
+  svelte@5.61.1:
     dependencies:
       '@jridgewell/remapping': 2.3.5
       '@jridgewell/sourcemap-codec': 1.6.0
