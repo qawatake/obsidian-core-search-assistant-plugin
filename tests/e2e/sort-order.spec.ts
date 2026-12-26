@@ -586,6 +586,56 @@ for (const autoPreviewMode of ['none', 'singleView', 'cardView']) {
 	});
 }
 
+async function deleteNote(window: Page, name: string) {
+	await window.evaluate(async (path) => {
+		// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+		const { vault } = (globalThis as any).app;
+		await vault.delete(vault.getFileByPath(path));
+	}, `${name}.md`);
+	await expect.poll(() => resultNames(window)).not.toContain(name);
+}
+
+test('a selected file is opened after it has been created again or renamed', async () => {
+	const window = await app.firstWindow();
+	await settleVaultWindow(app, window);
+	await setSettings(window, { autoPreviewMode: 'none' });
+	await searchNotesWithoutCards(window, ['n1', 'n2', 'n3']);
+
+	await window.keyboard.press('ArrowDown');
+	await window.keyboard.press('ArrowDown');
+	await deleteNote(window, 'n2');
+	await createMatches(window, ['n2']);
+	await expect.poll(() => resultNames(window)).toEqual(['n1', 'n2', 'n3']);
+	await window.evaluate(async () => {
+		// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+		const { workspace } = (globalThis as any).app;
+		const { openFile } = Object.getPrototypeOf(workspace.getMostRecentLeaf());
+		// biome-ignore lint/suspicious/noExplicitAny: records the opened file
+		Object.getPrototypeOf(workspace.getMostRecentLeaf()).openFile = function (file: any, ...rest: unknown[]) {
+			// biome-ignore lint/suspicious/noExplicitAny: records the opened file
+			(globalThis as any).openedDeletedFile = file.deleted;
+			return openFile.call(this, file, ...rest);
+		};
+	});
+	await window.keyboard.press('Control+Enter');
+	await expect.poll(() => activeFile(window)).toBe('n2.md');
+	// biome-ignore lint/suspicious/noExplicitAny: records the opened file
+	expect(await window.evaluate(() => (globalThis as any).openedDeletedFile)).toBe(false);
+
+	await search(window, '');
+	await search(window, 'numbat');
+	await expect.poll(() => resultNames(window)).toEqual(['n1', 'n2', 'n3']);
+	await window.keyboard.press('ArrowDown');
+	await expect(window.locator(HIGHLIGHTED)).toHaveText('n1');
+	await window.evaluate(async () => {
+		// biome-ignore lint/suspicious/noExplicitAny: Obsidian internal API
+		const { vault, fileManager } = (globalThis as any).app;
+		await fileManager.renameFile(vault.getFileByPath('n1.md'), 'n9.md');
+	});
+	await window.keyboard.press('Control+Enter');
+	await expect.poll(() => activeFile(window)).toBe('n9.md');
+});
+
 test('cards rendered manually do not appear by themselves when the selected file moves', async () => {
 	const window = await app.firstWindow();
 	await settleVaultWindow(app, window);
